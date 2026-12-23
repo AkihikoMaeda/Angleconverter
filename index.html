@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Murray Acetabular Angle Converter Pro</title>
+    <meta name="description"
+        content="Professional THA cup angle converter with real-time calculations and visual representations">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- PWA & iOS Optimization -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="THA Converter">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+    <meta name="theme-color" content="#0f172a">
+</head>
+
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="header-content">
+                <h1 class="app-title">
+                    <span class="icon">⚕</span>
+                    Murray Acetabular Angle Converter
+                    <span class="badge">Pro</span>
+                </h1>
+                <p class="app-subtitle">Murray DW (1993) 準拠の高精度カップ角度変換ツール</p>
+            </div>
+        </header>
+
+        <!-- iPhone Installation Banner -->
+        <div id="ios-tip" class="card ios-install-banner" style="display: none;">
+            <div class="banner-header">
+                <h2 class="card-title" style="font-size: 1.1rem; margin-bottom: 0;">
+                    <span class="title-icon">📱</span>
+                    iPhoneアプリとして追加
+                </h2>
+                <button onclick="this.closest('#ios-tip').style.display='none'" class="close-banner-btn" aria-label="閉じる">✕</button>
+            </div>
+            <div class="banner-body">
+                <p>Safariの共有ボタンからホーム画面に追加すると、フルスクリーンの独立アプリとして動作します：</p>
+                <ol class="ios-steps">
+                    <li>Safari下部の <strong>共有ボタン</strong> ( <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> ) をタップ</li>
+                    <li><strong>「ホーム画面に追加」</strong> を選択</li>
+                </ol>
+            </div>
+        </div>
+
+        <main class="main-content">
+            <div class="converter-grid">
+                <!-- Input Section -->
+                <section class="card input-card">
+                    <h2 class="card-title">
+                        <span class="title-icon">📐</span>
+                        入力パラメータ
+                    </h2>
+
+                    <!-- iPhone Gyro Sensor Integration -->
+                    <div class="gyro-container">
+                        <div class="gyro-header">
+                            <span class="gyro-title">📱 iPhone ジャイロ角度計測連動</span>
+                            <span id="gyroStatusBadge" class="gyro-badge inactive">未接続</span>
+                        </div>
+                        <p class="gyro-desc">スマホを測定面やインパクターに宛てて角度をリアルタイム計測・連動できます。</p>
+                        
+                        <div class="gyro-btn-group">
+                            <button id="btnToggleGyro" class="gyro-btn gyro-btn-main">
+                                🧭 センサー計測開始
+                            </button>
+                            <button id="btnHoldGyro" class="gyro-btn gyro-btn-sub" disabled>
+                                🔒 角度固定 (ホールド)
+                            </button>
+                            <button id="btnZeroGyro" class="gyro-btn gyro-btn-sub" disabled>
+                                🎯 ゼロ点あわせ
+                            </button>
+                        <button id="btnCalibrateRoll" class="gyro-btn gyro-btn-sub">📐 Roll基準面設定</button>
+                        </div>
+
+                        <div id="gyroMonitor" class="gyro-monitor" style="display: none;">
+                            <div class="gyro-metric">
+                                <span class="metric-label">前後傾 (Pitch):</span>
+                                <span id="gyroPitchVal" class="metric-num">0.0°</span>
+                            </div>
+                            <div class="gyro-metric">
+                                <span class="metric-label">左右傾 (Roll):</span>
+                                <span id="gyroRollVal" class="metric-num">0.0°</span>
+                            </div>
+                        </div>
+    <!-- Calibration Modal -->
+    <div id="calibrationContainer" class="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); justify-content:center; align-items:center; z-index:1000;">
+        <div class="calibration-content" style="position:relative; max-width:90%; max-height:90%;">
+            <video id="calibrationVideo" autoplay playsinline style="width:100%; height:auto; background:#000;"></video>
+            <canvas id="calibrationCanvas" style="position:absolute; top:0; left:0;"></canvas>
+            <button id="btnCancelCalibration" style="position:absolute; top:10px; right:10px; background:#ef4444; color:#fff; border:none; padding:5px 10px;">✕ キャンセル</button>
+        </div>
+    </div>
+
+                        <!-- Roll 60° Trigger Push Button (AA 30° Regulation) -->
+                        <div id="roll30TriggerCard" class="roll30-trigger-card" style="display: none;">
+                            <div class="roll30-notice">
+                                <span class="roll30-icon">🔔</span>
+                                <span class="roll30-text">Roll (傾斜) が 60° (AA 30° 規定) に達しました</span>
+                            </div>
+                            <button id="btnLockRoll30" class="btn-roll30-push">
+                                🔘 AA 30° に固定 ＆ Yaw(旋回)を前捻角(Anteversion)へ変換
+                            </button>
+                        </div>
+
+                        <!-- Yaw to Inclination Status Banner -->
+                        <div id="yawMonitorDisplay" class="yaw-monitor-display" style="display: none;">
+                            <div class="yaw-status-header">
+                                🟢 AA 30.0° 固定完了 / Yaw旋回 → 前捻角連動中
+                                <button id="btnResetRollLock" class="btn-reset-roll">解除</button>
+                            </div>
+                            <div class="gyro-metric">
+                                <span class="metric-label">現在 Yaw 旋回 (前捻角):</span>
+                                <span id="gyroYawVal" class="metric-num">0.0°</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="input-section">
+                        <div class="input-group">
+                            <label class="input-label">
+                                <span class="label-text">Inclination (外転角)</span>
+                                <span class="label-value" id="incValue">40.0°</span>
+                            </label>
+                            <input type="range" id="valInc" min="0" max="90" value="40" step="0.1" class="slider">
+                            <input type="number" id="valIncNum" value="40" step="0.1" min="0" max="90"
+                                class="number-input" inputmode="decimal">
+                            <select id="typeInc" class="select-input">
+                                <option value="RI">Radiographic (RI)</option>
+                                <option value="OI">Operative (OI)</option>
+                                <option value="AI" selected>Anatomical (AI)</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label class="input-label">
+                                <span class="label-text">Anteversion (前捻角)</span>
+                                <span class="label-value" id="antValue">30.0°</span>
+                            </label>
+                            <input type="range" id="valAnt" min="0" max="60" value="30" step="0.1" class="slider">
+                            <input type="number" id="valAntNum" value="30" step="0.1" min="0" max="60"
+                                class="number-input" inputmode="decimal">
+                            <select id="typeAnt" class="select-input">
+                                <option value="RA">Radiographic (RA)</option>
+                                <option value="OA">Operative (OA)</option>
+                                <option value="AA" selected>Anatomical (AA)</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Results Section -->
+                <section class="card results-card">
+                    <h2 class="card-title">
+                        <span class="title-icon">📊</span>
+                        変換結果
+                    </h2>
+
+                    <div class="results-grid">
+                        <div class="result-item radiographic">
+                            <div class="result-header">
+                                <span class="result-icon">📷</span>
+                                <span class="result-type">Radiographic</span>
+                            </div>
+                            <div class="result-values">
+                                <div class="result-value-item">
+                                    <span class="value-label">RI</span>
+                                    <span class="value-number" id="outRI">-</span>
+                                </div>
+                                <div class="result-value-item">
+                                    <span class="value-label">RA</span>
+                                    <span class="value-number" id="outRA">-</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="result-item operative">
+                            <div class="result-header">
+                                <span class="result-icon">🔧</span>
+                                <span class="result-type">Operative</span>
+                            </div>
+                            <div class="result-values">
+                                <div class="result-value-item">
+                                    <span class="value-label">OI</span>
+                                    <span class="value-number" id="outOI">-</span>
+                                </div>
+                                <div class="result-value-item">
+                                    <span class="value-label">OA</span>
+                                    <span class="value-number" id="outOA">-</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="result-item anatomical">
+                            <div class="result-header">
+                                <span class="result-icon">🦴</span>
+                                <span class="result-type">Anatomical</span>
+                            </div>
+                            <div class="result-values">
+                                <div class="result-value-item">
+                                    <span class="value-label">AI</span>
+                                    <span class="value-number" id="outAI">-</span>
+                                </div>
+                                <div class="result-value-item">
+                                    <span class="value-label">AA</span>
+                                    <span class="value-number" id="outAA">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Visualization Section -->
+            <section class="card visualization-card">
+                <h2 class="card-title">
+                    <span class="title-icon">🎯</span>
+                    角度ビジュアライゼーション
+                </h2>
+                <div class="visualization-container">
+                    <canvas id="angleCanvas"></canvas>
+                </div>
+            </section>
+
+            <!-- Info Section -->
+            <section class="card info-card">
+                <h2 class="card-title">
+                    <span class="title-icon">ℹ️</span>
+                    定義について
+                </h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <h3>Radiographic</h3>
+                        <p>X線画像上で測定される角度。臨床で最も一般的に使用される定義です。</p>
+                    </div>
+                    <div class="info-item">
+                        <h3>Operative</h3>
+                        <p>手術中に外科医が直接測定する角度。術中のインパクタージグが示す角度です。</p>
+                    </div>
+                    <div class="info-item">
+                        <h3>Anatomical</h3>
+                        <p>解剖学的な基準面に対する角度。研究や3D計画で使用されます。</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p>Murray Acetabular Angle Converter Pro © 2026 | 医療専門家向けツール</p>
+            <p style="font-size: 0.85rem; margin-top: 0.5rem; color: #94a3b8;">
+                Reference: Murray DW. The definition and measurement of acetabular orientation. J Bone Joint Surg Br.
+                1993;75(2):228-32.
+            </p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('SW registered'))
+                    .catch(err => console.log('SW failed', err));
+            });
+        }
+
+        // Show iOS tip if on iPhone and not in standalone mode
+        const isIPhone = /iPhone/.test(navigator.userAgent) && !window.MSStream;
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        if (isIPhone && !isStandalone) {
+            document.getElementById('ios-tip').style.display = 'block';
+        }
+    </script>
+</body>
+
+</html>
