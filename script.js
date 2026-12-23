@@ -42,8 +42,8 @@ const elements = {
     yawMonitorDisplay: document.getElementById('yawMonitorDisplay'),
     gyroYawVal: document.getElementById('gyroYawVal'),
     btnResetRollLock: document.getElementById('btnResetRollLock'),
-    // Roll calibration elements
-    btnCalibrateRoll: document.getElementById('btnCalibrateRoll'),
+    // Pitch calibration elements
+    btnCalibratePitch: document.getElementById('btnCalibratePitch'),
     calibrationContainer: document.getElementById('calibrationContainer'),
     calibrationInstruction: document.getElementById('calibrationInstruction'),
     calibrationVideo: document.getElementById('calibrationVideo'),
@@ -58,8 +58,8 @@ let rawAlpha = 0;
 let rawBeta = 0;
 let rawGamma = 0;
 let zeroBeta = 0;
-let zeroGamma = 0; // retained for legacy zeroing
-let zeroRoll = 0; // new roll zero reference from camera calibration
+let zeroGamma = 0;
+let zeroPitch = 0; // Pitch zero reference from camera calibration
 
 
 // Roll 30 & Yaw Lock State
@@ -159,22 +159,23 @@ function handleOrientation(event) {
     rawBeta = beta;
     rawGamma = gamma;
 
-    // Update Pitch/Roll monitor (Roll reflects calibrated zeroRoll reference)
-    const calibratedRoll = gamma - zeroRoll;
-    elements.gyroPitchVal.textContent = beta.toFixed(1) + '°';
+    // Update Pitch/Roll monitor (Pitch reflects calibrated zeroPitch reference)
+    const calibratedPitch = beta - zeroPitch;
+    const calibratedRoll = gamma - zeroGamma;
+    elements.gyroPitchVal.textContent = calibratedPitch.toFixed(1) + '°';
     elements.gyroRollVal.textContent = calibratedRoll.toFixed(1) + '°';
 
-    // 1. Check if Roll is near 60 degrees (e.g. 56° to 64° or >= 56.0°)
-    const absRoll = Math.abs(gamma);
+    // 1. Check if Pitch is near 60 degrees (e.g. 56° to 64° or >= 56.0°)
+    const absPitch = Math.abs(calibratedPitch);
     if (!isRoll30Locked) {
-        if (Math.abs(absRoll - 60) <= 4.0 || absRoll >= 56.0) {
+        if (Math.abs(absPitch - 60) <= 4.0 || absPitch >= 56.0) {
             elements.roll30TriggerCard.style.display = 'block';
         } else {
             elements.roll30TriggerCard.style.display = 'none';
         }
     }
 
-    // 2. Handling when Roll 60° (AA 30° regulation) is locked; Yaw drives Anteversion, Pitch drives Inclination
+    // 2. Handling when Pitch 60° (AA 30° regulation) is locked; Yaw drives Anteversion, Pitch drives Inclination
     if (isRoll30Locked) {
         // Anteversion (AA) is regulated to 30.0°
         // Anteversion (前捻角) is driven by Yaw change after AA30 lock
@@ -190,26 +191,21 @@ function handleOrientation(event) {
         elements.gyroYawVal.textContent = deltaYaw.toFixed(1) + '°';
 
         // Calculate Pitch change angle and map to Inclination (外転角)
-        let adjBeta = Math.abs(beta - zeroBeta);
-        const incAngle = Math.min(90, Math.max(0, adjBeta));
+        const incAngle = Math.min(90, Math.max(0, absPitch));
         elements.valInc.value = incAngle.toFixed(1);
         elements.valIncNum.value = incAngle.toFixed(1);
         elements.incValue.textContent = incAngle.toFixed(1) + '°';
-        
-        // Show Yaw change for reference (does not affect Inclination)
-
-
 
         calculate();
         return;
     }
 
-    // Standard mode: map Roll to Inclination and Pitch to Anteversion
-    const adjBeta = Math.abs(beta - zeroBeta);
-    const adjGamma = Math.abs(gamma - zeroRoll);
+    // Standard mode: map Pitch to Inclination (外転角) and Roll to Anteversion (前捻角)
+    const adjPitch = Math.abs(calibratedPitch);
+    const adjRoll = Math.abs(calibratedRoll);
 
-    const incAngle = Math.min(90, Math.max(0, adjGamma));
-    const antAngle = Math.min(60, Math.max(0, adjBeta));
+    const incAngle = Math.min(90, Math.max(0, adjPitch));
+    const antAngle = Math.min(60, Math.max(0, adjRoll));
 
     elements.valInc.value = incAngle.toFixed(1);
     elements.valIncNum.value = incAngle.toFixed(1);
@@ -272,8 +268,8 @@ function setupEventListeners() {
 
     elements.btnZeroGyro.addEventListener('click', () => {
         zeroBeta = rawBeta;
+        zeroPitch = rawBeta;
         zeroGamma = rawGamma;
-        zeroRoll = rawGamma;
         alert('現在の姿勢を 0° に設定しました。');
     });
 
@@ -320,8 +316,8 @@ function setupEventListeners() {
     }
 
     // Start calibration when button clicked
-    if (elements.btnCalibrateRoll) {
-        elements.btnCalibrateRoll.addEventListener('click', () => {
+    if (elements.btnCalibratePitch) {
+        elements.btnCalibratePitch.addEventListener('click', () => {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 alert('この環境ではカメラが利用できません。HTTPS でアクセスしてください。');
                 return;
@@ -405,14 +401,14 @@ function setupEventListeners() {
             const dx = window.calibPoints[1].x - window.calibPoints[0].x;
             const dy = window.calibPoints[1].y - window.calibPoints[0].y;
             let angleDeg = Math.atan2(dy, dx) * toDeg;
-            // Normalize to [-90, 90] to match DeviceOrientation gamma range
+            // Normalize to [-90, 90] to match Pitch reference range
             if (angleDeg > 90) angleDeg -= 180;
             if (angleDeg < -90) angleDeg += 180;
 
-            zeroRoll = angleDeg;
+            zeroPitch = angleDeg;
             const displayAngle = angleDeg.toFixed(1);
             setTimeout(() => {
-                alert(`基準面が設定されました (Roll基準 = ${displayAngle}°)`);
+                alert(`基準面が設定されました (Pitch基準 = ${displayAngle}°)`);
                 stopCalibration();
             }, 150);
         }
