@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tha-converter-v6';
+const CACHE_NAME = 'tha-converter-v7';
 const ASSETS = [
     './',
     './index.html',

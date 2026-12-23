@@ -42,7 +42,10 @@ const elements = {
     yawMonitorDisplay: document.getElementById('yawMonitorDisplay'),
     gyroYawVal: document.getElementById('gyroYawVal'),
     btnResetRollLock: document.getElementById('btnResetRollLock'),
+    // Roll calibration elements
+    btnCalibrateRoll: document.getElementById('btnCalibrateRoll'),
     calibrationContainer: document.getElementById('calibrationContainer'),
+    calibrationInstruction: document.getElementById('calibrationInstruction'),
     calibrationVideo: document.getElementById('calibrationVideo'),
     calibrationCanvas: document.getElementById('calibrationCanvas'),
     btnCancelCalibration: document.getElementById('btnCancelCalibration')
@@ -156,9 +159,10 @@ function handleOrientation(event) {
     rawBeta = beta;
     rawGamma = gamma;
 
-    // Update Pitch/Roll monitor
+    // Update Pitch/Roll monitor (Roll reflects calibrated zeroRoll reference)
+    const calibratedRoll = gamma - zeroRoll;
     elements.gyroPitchVal.textContent = beta.toFixed(1) + '°';
-    elements.gyroRollVal.textContent = gamma.toFixed(1) + '°';
+    elements.gyroRollVal.textContent = calibratedRoll.toFixed(1) + '°';
 
     // 1. Check if Roll is near 60 degrees (e.g. 56° to 64° or >= 56.0°)
     const absRoll = Math.abs(gamma);
@@ -269,6 +273,7 @@ function setupEventListeners() {
     elements.btnZeroGyro.addEventListener('click', () => {
         zeroBeta = rawBeta;
         zeroGamma = rawGamma;
+        zeroRoll = rawGamma;
         alert('現在の姿勢を 0° に設定しました。');
     });
 
@@ -305,72 +310,124 @@ function setupEventListeners() {
     elements.typeAnt.addEventListener('change', calculate);
 
     // ---- Calibration workflow ----
+    function syncCalibrationCanvasSize() {
+        const vw = elements.calibrationVideo.videoWidth;
+        const vh = elements.calibrationVideo.videoHeight;
+        if (vw > 0 && vh > 0 && (elements.calibrationCanvas.width !== vw || elements.calibrationCanvas.height !== vh)) {
+            elements.calibrationCanvas.width = vw;
+            elements.calibrationCanvas.height = vh;
+        }
+    }
+
     // Start calibration when button clicked
-    elements.btnCalibrateRoll.addEventListener('click', () => {
-        // Request camera stream (environment facing)
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-            .then(stream => {
-                // Save stream globally to stop later
-                window.calibrationStream = stream;
-                elements.calibrationVideo.srcObject = stream;
-                elements.calibrationContainer.style.display = 'flex';
-                // Adjust canvas size once video metadata is available
-                elements.calibrationVideo.onloadedmetadata = () => {
-                    elements.calibrationCanvas.width = elements.calibrationVideo.videoWidth;
-                    elements.calibrationCanvas.height = elements.calibrationVideo.videoHeight;
-                };
-                // Reset points storage
-                window.calibPoints = [];
-                // Attach click handler for point selection
-                elements.calibrationCanvas.addEventListener('click', onCanvasClick);
-            })
-            .catch(err => {
-                console.error('Camera error:', err);
-                alert('カメラへのアクセスに失敗しました。設定をご確認ください。');
-            });
-    });
+    if (elements.btnCalibrateRoll) {
+        elements.btnCalibrateRoll.addEventListener('click', () => {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('この環境ではカメラが利用できません。HTTPS でアクセスしてください。');
+                return;
+            }
+            // Clear any previous state before starting
+            stopCalibration();
+
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+                .then(stream => {
+                    window.calibrationStream = stream;
+                    elements.calibrationVideo.srcObject = stream;
+                    elements.calibrationContainer.style.display = 'flex';
+                    if (elements.calibrationInstruction) {
+                        elements.calibrationInstruction.textContent = '① 骨盤右ポイントをタップしてください';
+                    }
+
+                    elements.calibrationVideo.onloadedmetadata = () => {
+                        syncCalibrationCanvasSize();
+                        elements.calibrationVideo.play().catch(() => {});
+                    };
+                    if (elements.calibrationVideo.readyState >= 1) {
+                        syncCalibrationCanvasSize();
+                    }
+
+                    window.calibPoints = [];
+                    elements.calibrationCanvas.addEventListener('click', onCanvasClick);
+                })
+                .catch(err => {
+                    console.error('Camera error:', err);
+                    alert('カメラへのアクセスに失敗しました。設定を確認してください。');
+                });
+        });
+    }
 
     // Cancel calibration
-    elements.btnCancelCalibration.addEventListener('click', () => {
-        stopCalibration();
-    });
+    if (elements.btnCancelCalibration) {
+        elements.btnCancelCalibration.addEventListener('click', () => {
+            stopCalibration();
+        });
+    }
 
     function onCanvasClick(event) {
-        const rect = elements.calibrationCanvas.getBoundingClientRect();
-        const scaleX = elements.calibrationCanvas.width / rect.width;
-        const scaleY = elements.calibrationCanvas.height / rect.height;
+        syncCalibrationCanvasSize();
+        const canvas = elements.calibrationCanvas;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0 || canvas.width === 0 || canvas.height === 0) return;
+
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
         const x = (event.clientX - rect.left) * scaleX;
         const y = (event.clientY - rect.top) * scaleY;
-        const ctx = elements.calibrationCanvas.getContext('2d');
+        const ctxCal = canvas.getContext('2d');
+
         // Draw selected point
-        ctx.fillStyle = '#ff0000';
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctxCal.fillStyle = window.calibPoints.length === 0 ? '#ef4444' : '#3b82f6';
+        ctxCal.beginPath();
+        ctxCal.arc(x, y, Math.max(8, canvas.width * 0.015), 0, Math.PI * 2);
+        ctxCal.fill();
+        ctxCal.strokeStyle = '#ffffff';
+        ctxCal.lineWidth = Math.max(2, canvas.width * 0.004);
+        ctxCal.stroke();
+
         window.calibPoints.push({ x, y });
+
+        if (window.calibPoints.length === 1) {
+            if (elements.calibrationInstruction) {
+                elements.calibrationInstruction.textContent = '② 骨盤左ポイントをタップしてください';
+            }
+            return;
+        }
+
         if (window.calibPoints.length === 2) {
+            // Draw reference line between right and left pelvic points
+            ctxCal.beginPath();
+            ctxCal.moveTo(window.calibPoints[0].x, window.calibPoints[0].y);
+            ctxCal.lineTo(window.calibPoints[1].x, window.calibPoints[1].y);
+            ctxCal.strokeStyle = '#10b981';
+            ctxCal.lineWidth = Math.max(3, canvas.width * 0.006);
+            ctxCal.stroke();
+
             const dx = window.calibPoints[1].x - window.calibPoints[0].x;
             const dy = window.calibPoints[1].y - window.calibPoints[0].y;
-            const angleRad = Math.atan2(dy, dx);
-            const angleDeg = (angleRad * toDeg + 360) % 360;
+            let angleDeg = Math.atan2(dy, dx) * toDeg;
+            // Normalize to [-90, 90] to match DeviceOrientation gamma range
+            if (angleDeg > 90) angleDeg -= 180;
+            if (angleDeg < -90) angleDeg += 180;
+
             zeroRoll = angleDeg;
-            alert(`基準面が設定されました (Roll = ${angleDeg.toFixed(1)}°)`);
-            stopCalibration();
+            const displayAngle = angleDeg.toFixed(1);
+            setTimeout(() => {
+                alert(`基準面が設定されました (Roll基準 = ${displayAngle}°)`);
+                stopCalibration();
+            }, 150);
         }
     }
 
     function stopCalibration() {
-        // Remove canvas click listener
         elements.calibrationCanvas.removeEventListener('click', onCanvasClick);
-        // Stop video stream if active
         if (window.calibrationStream) {
             window.calibrationStream.getTracks().forEach(t => t.stop());
             window.calibrationStream = null;
         }
-        // Hide modal and clear canvas
+        elements.calibrationVideo.srcObject = null;
         elements.calibrationContainer.style.display = 'none';
-        const ctx = elements.calibrationCanvas.getContext('2d');
-        ctx.clearRect(0, 0, elements.calibrationCanvas.width, elements.calibrationCanvas.height);
+        const ctxCal = elements.calibrationCanvas.getContext('2d');
+        ctxCal.clearRect(0, 0, elements.calibrationCanvas.width, elements.calibrationCanvas.height);
         window.calibPoints = [];
     }
 }
