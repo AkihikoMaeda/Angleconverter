@@ -1,0 +1,6 @@
+{
+  "appId": "com.thaconverter.app",
+  "appName": "THA Converter",
+  "webDir": ".",
+  "bundledWebRuntime": false
+}
